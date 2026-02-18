@@ -1,7 +1,8 @@
 // API Configuration
-// Use environment variables in production, fallback to localhost for development
-const API_BASE_URL = 'https://eg-marketplace-1.onrender.com';
-const SOCKET_URL = 'https://eg-marketplace-1.onrender.com';
+// Use environment variables or fallback to localhost for development
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
+const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || 'http://localhost:3000';
+
 export const API_ENDPOINTS = {
   AUTH: `${API_BASE_URL}/api/auth`,
   PRODUCTS: `${API_BASE_URL}/api/products`,
@@ -12,7 +13,7 @@ export const API_ENDPOINTS = {
   VENDORS: `${API_BASE_URL}/api/vendors`,
   CART: `${API_BASE_URL}/api/cart`,
   CONTACT: `${API_BASE_URL}/api/contact`,
+  PAYMENT: `${API_BASE_URL}/api/payment`, // Added for Payment
 };
 
 export { API_BASE_URL, SOCKET_URL };
-

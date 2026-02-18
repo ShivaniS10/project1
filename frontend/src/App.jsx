@@ -3,6 +3,7 @@ import { AuthProvider } from './context/AuthContext';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import Notification from './components/Notification';
+import ChatBot from './components/ChatBot';
 import Home from './pages/Home';
 import Products from './pages/Products';
 import ProductDetail from './pages/ProductDetail';
@@ -22,6 +23,15 @@ import OurStory from './pages/OurStory';
 import ProtectedRoute from './components/ProtectedRoute';
 import './App.css';
 
+// --- Stripe Imports ---
+import { Elements } from "@stripe/react-stripe-js";
+import { loadStripe } from "@stripe/stripe-js";
+import Payment from "./components/Cart/Payment"; 
+
+// --- Stripe Initialization ---
+// REPLACE 'pk_test_...' with your actual key from the Stripe Dashboard!
+const stripePromise = loadStripe("pk_test_51Pxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"); 
+
 function AppContent() {
   const location = useLocation();
   const isAdminPage = location.pathname.startsWith('/admin');
@@ -38,6 +48,7 @@ function AppContent() {
         <Route path="/cart" element={<Cart />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
+        
         <Route
           path="/checkout"
           element={
@@ -46,6 +57,19 @@ function AppContent() {
             </ProtectedRoute>
           }
         />
+        
+        {/* --- Payment Route --- */}
+        <Route 
+          path="/process/payment" 
+          element={
+            <ProtectedRoute>
+              <Elements stripe={stripePromise}>
+                <Payment />
+              </Elements>
+            </ProtectedRoute>
+          } 
+        />
+
         <Route
           path="/orders"
           element={
@@ -100,6 +124,7 @@ function AppContent() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       {!isAdminPage && <Footer />}
+      {!isAdminPage && <ChatBot />}
     </div>
   );
 }
@@ -115,4 +140,3 @@ function App() {
 }
 
 export default App;
-

@@ -1,13 +1,27 @@
-// Basic HTTP module server (syllabus requirement)
+// ==========================================
+// 1. LOAD ENVIRONMENT VARIABLES FIRST
+// ==========================================
+const dotenv = require('dotenv');
+// This loads the .env file from the backend folder
+dotenv.config(); 
+
+// --- DEBUGGING START ---
+console.log("\n--- SERVER STARTUP DEBUG ---");
+if (!process.env.MONGODB_URI) {
+  console.error("❌ ERROR: MONGODB_URI is missing in .env file!");
+  console.error("   Using Fallback: mongodb://localhost:27017/marketplace");
+} else {
+  console.log("✅ SUCCESS: Found MONGODB_URI in .env");
+  // Print first 20 chars to verify it's the online one (don't print full pass)
+  console.log("   Target URL:", process.env.MONGODB_URI.substring(0, 25) + "...");
+}
+console.log("----------------------------\n");
+// --- DEBUGGING END ---
+
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const EventEmitter = require('events');
-
-// Load environment variables
-require('dotenv').config();
-
-// Express setup
 const express = require('express');
 const bodyParser = require('body-parser');
 const cookieParser = require('cookie-parser');
@@ -15,6 +29,12 @@ const session = require('express-session');
 const cors = require('cors');
 const mongoose = require('mongoose');
 const socketIo = require('socket.io');
+
+// Create logs folder immediately to prevent crash
+const logsDir = path.join(__dirname, 'logs');
+if (!fs.existsSync(logsDir)) {
+  fs.mkdirSync(logsDir);
+}
 
 // Import routes
 const authRoutes = require('./routes/auth');
@@ -26,6 +46,7 @@ const adminRoutes = require('./routes/admin');
 const vendorRoutes = require('./routes/vendors');
 const cartRoutes = require('./routes/cart');
 const contactRoutes = require('./routes/contact');
+const paymentRoutes = require('./routes/payment'); // Added Payment Route
 
 // Import middleware
 const { authenticate } = require('./middleware/auth');
@@ -35,16 +56,29 @@ const orderEventEmitter = new EventEmitter();
 
 // Express app
 const app = express();
-
-// Create basic HTTP server (syllabus requirement)
 const httpServer = http.createServer(app);
 
-// Middleware
-const FRONTEND_URL = process.env.FRONTEND_URL || 'https://egmarketplace.netlify.app';
+// ==========================================
+// 2. CORS CONFIGURATION
+// ==========================================
+const allowedOrigins = [
+  'http://localhost:5173', // Vite Local
+  'http://localhost:3000', // Backend Local
+  process.env.FRONTEND_URL || 'https://egmarketplace.netlify.app'
+];
+
 app.use(cors({
-  origin: FRONTEND_URL,
+  origin: function (origin, callback) {
+    if (!origin) return callback(null, true);
+    if (allowedOrigins.indexOf(origin) === -1) {
+      // Optional: Allow anyway for dev, or restrict strictly
+      return callback(null, true); 
+    }
+    return callback(null, true);
+  },
   credentials: true
 }));
+
 app.use(bodyParser.json());
 app.use(bodyParser.urlencoded({ extended: true }));
 app.use(cookieParser());
@@ -55,7 +89,7 @@ app.use(session({
   cookie: { secure: process.env.NODE_ENV === 'production', maxAge: 24 * 60 * 60 * 1000 }
 }));
 
-// Custom logging middleware
+// Logging middleware
 app.use((req, res, next) => {
   const logMessage = `${new Date().toISOString()} - ${req.method} ${req.url}\n`;
   fs.appendFile(path.join(__dirname, 'logs', 'order-log.txt'), logMessage, (err) => {
@@ -64,26 +98,29 @@ app.use((req, res, next) => {
   next();
 });
 
-// MongoDB connection
+// ==========================================
+// 3. MONGODB CONNECTION
+// ==========================================
 const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://localhost:27017/marketplace';
-
-// Debug connection target
-console.log('Trying to connect to:', MONGODB_URI);
 
 mongoose.connect(MONGODB_URI, {
   useNewUrlParser: true,
   useUnifiedTopology: true,
-  serverSelectionTimeoutMS: 15000,
+  serverSelectionTimeoutMS: 5000, // Timeout faster if fail
 })
-  .then(() => console.log('MongoDB connected'))
-  .catch(err => console.error('MongoDB connection error:', err));
+  .then(() => console.log('✅ MongoDB connected successfully'))
+  .catch(err => {
+    console.error('❌ MongoDB connection error:', err.message);
+  });
 
-// Basic HTTP root route
+// Root Route
 app.get('/', (req, res) => {
   res.send('Welcome to Eg Marketplace API');
 });
 
-// Routes
+// ==========================================
+// 4. REGISTER ROUTES
+// ==========================================
 app.use('/api/auth', authRoutes);
 app.use('/api/products', productRoutes);
 app.use('/api/orders', orderRoutes);
@@ -93,53 +130,47 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/vendors', vendorRoutes);
 app.use('/api/cart', cartRoutes);
 app.use('/api/contact', contactRoutes);
+app.use('/api/payment', paymentRoutes); 
 
-// Socket.IO setup
+// ==========================================
+// 5. SOCKET.IO SETUP
+// ==========================================
 const io = socketIo(httpServer, {
   cors: {
-    origin: FRONTEND_URL,
-    credentials: true
+    origin: allowedOrigins,
+    credentials: true,
+    methods: ["GET", "POST"]
   }
 });
 
 io.on('connection', (socket) => {
-  console.log('User connected:', socket.id);
+  console.log('🔌 User connected:', socket.id);
 
   socket.on('disconnect', () => {
     console.log('User disconnected:', socket.id);
   });
 
-  // Listeners for real-time events
   orderEventEmitter.on('orderPlaced', (orderData) => {
     io.emit('newOrder', orderData);
   });
-
   orderEventEmitter.on('orderStatusUpdated', (orderData) => {
     io.emit('orderUpdate', orderData);
   });
-
   orderEventEmitter.on('disputeCreated', (disputeData) => {
     io.emit('newDispute', disputeData);
   });
-
   orderEventEmitter.on('disputeResolved', (disputeData) => {
     io.emit('disputeUpdate', disputeData);
   });
 });
 
-// Make EventEmitter global
+// Global Emitter
 global.orderEventEmitter = orderEventEmitter;
 
-// Create logs folder if missing
-const logsDir = path.join(__dirname, 'logs');
-if (!fs.existsSync(logsDir)) {
-  fs.mkdirSync(logsDir);
-}
-
-// Start server
+// Start Server
 const PORT = process.env.PORT || 3000;
 httpServer.listen(PORT, () => {
-  console.log(`Server running on http://localhost:${PORT}`);
+  console.log(`🚀 Server running on http://localhost:${PORT}`);
 });
 
 module.exports = { app, io, orderEventEmitter };

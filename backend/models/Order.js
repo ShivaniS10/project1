@@ -22,6 +22,14 @@ const orderSchema = new mongoose.Schema({
       required: true,
       min: 1
     },
+    adminCommission: {
+  type: Number,
+  required: true
+},
+paymentInfo: {
+  id: { type: String, required: true },
+  status: { type: String, required: true },
+},
     price: {
       type: Number,
       required: true

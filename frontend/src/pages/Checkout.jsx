@@ -1,12 +1,10 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
-import { API_BASE_URL } from '../config/api';
 import './Checkout.css';
 
 const Checkout = () => {
-  const { cart, clearCart } = useAuth();
+  const { cart } = useAuth(); // Removed clearCart (we do that in Payment.jsx now)
   const navigate = useNavigate();
   const [address, setAddress] = useState({
     house: '',
@@ -31,6 +29,7 @@ const Checkout = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     
+    // 1. Validation
     const phoneValid = /^[6-9]\d{9}$/.test(address.phone);
     const pinValid = /^\d{6}$/.test(address.pin);
     if (!phoneValid) return alert('Enter a valid 10-digit Indian mobile number (starts with 6/7/8/9)');
@@ -40,22 +39,24 @@ const Checkout = () => {
     setLoading(true);
 
     try {
+      // 2. Format Address
       const shippingAddress = `${address.house}, ${address.street}, ${address.city}, ${address.state} - ${address.pin}. Phone: ${address.phone}`;
-      const orderData = {
-        products: cart.map(item => ({
-          productId: item.productId,
-          quantity: item.quantity
-        })),
-        shippingAddress
+      
+      // 3. Save Data for Payment Page
+      const data = {
+        address: shippingAddress,
+        totalPrice: total,
       };
 
-      const response = await axios.post(`${API_BASE_URL}/api/orders`, orderData);
-      
-      alert('Order placed successfully!');
-      clearCart();
-      navigate('/orders');
+      // Store in Session so Payment page can read it
+      sessionStorage.setItem("orderInfo", JSON.stringify(data));
+
+      // 4. Navigate to Payment
+      // (We do NOT create the order here anymore. The Payment page handles that.)
+      navigate("/process/payment");
+
     } catch (error) {
-      alert(error.response?.data?.message || 'Error placing order');
+      alert('Error processing checkout. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -177,7 +178,7 @@ const Checkout = () => {
                 className="btn btn-primary btn-large"
                 disabled={loading}
               >
-                {loading ? 'Placing Order...' : 'Place Order'}
+                {loading ? 'Processing...' : 'Proceed to Payment'}
               </button>
             </form>
           </div>
@@ -206,4 +207,3 @@ const Checkout = () => {
 };
 
 export default Checkout;
-
